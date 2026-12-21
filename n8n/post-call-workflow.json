@@ -1,0 +1,64 @@
+{
+  "name": "AI Receptionist - Post-call summary",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "end-of-call",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "a1",
+      "name": "End-of-call webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise payloads from Vapi / Retell / ElevenLabs into one shape\nconst b = $json.body || $json;\nconst call = b.message?.call || b.call || b.data || b;\nconst analysis = b.message?.analysis || call.call_analysis || call.analysis || {};\nreturn [{ json: {\n  call_id: call.id || call.call_id || call.conversation_id || '',\n  started_at: call.startedAt || call.start_timestamp || new Date().toISOString(),\n  caller: call.customer?.number || call.from_number || '',\n  duration_sec: Math.round(call.durationSeconds || (call.duration_ms || 0) / 1000),\n  summary: analysis.summary || analysis.call_summary || '',\n  booked: /book(ed|ing)/i.test(analysis.summary || analysis.call_summary || ''),\n  sentiment: analysis.user_sentiment || '',\n  recording_url: call.recordingUrl || call.recording_url || ''\n}}];"
+      },
+      "id": "a2",
+      "name": "Normalise call data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "mode": "id", "value": "YOUR_GOOGLE_SHEET_ID" },
+        "sheetName": { "__rl": true, "mode": "name", "value": "Calls" },
+        "columns": { "mappingMode": "autoMapInputData", "value": {} },
+        "options": {}
+      },
+      "id": "a3",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [480, -100]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": { "__rl": true, "mode": "name", "value": "#calls" },
+        "text": "=📞 New call from {{ $json.caller }} ({{ $json.duration_sec }}s){{ $json.booked ? ' ✅ BOOKED' : '' }}\n{{ $json.summary }}",
+        "otherOptions": {}
+      },
+      "id": "a4",
+      "name": "Slack alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [480, 100]
+    }
+  ],
+  "connections": {
+    "End-of-call webhook": { "main": [[{ "node": "Normalise call data", "type": "main", "index": 0 }]] },
+    "Normalise call data": { "main": [[
+      { "node": "Log to Google Sheets", "type": "main", "index": 0 },
+      { "node": "Slack alert", "type": "main", "index": 0 }
+    ]] }
+  },
+  "settings": {},
+  "pinData": {}
+}
