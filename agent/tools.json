@@ -1,0 +1,43 @@
+{
+  "_note": "Function-tool definitions for the voice agent. Point each server.url at your own endpoint (a Cal.com proxy or n8n webhook). Never put API keys in this file; keep them in your platform's secret store.",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "check_availability",
+        "description": "Get open appointment slots from the calendar for a date range. Call this before offering any time to the caller.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "start_date": { "type": "string", "description": "First day to search, YYYY-MM-DD, business timezone" },
+            "end_date": { "type": "string", "description": "Last day to search, YYYY-MM-DD, business timezone" },
+            "time_of_day": { "type": "string", "enum": ["morning", "afternoon", "evening", "any"], "description": "Caller's preference" }
+          },
+          "required": ["start_date", "end_date"]
+        }
+      },
+      "server": { "url": "https://YOUR-N8N-HOST/webhook/check-availability" },
+      "_backend": "GET https://api.cal.com/v2/slots?eventTypeId={{EVENT_TYPE_ID}}&start={{start_date}}&end={{end_date}}&timeZone={{TIMEZONE}}  (header: Authorization: Bearer <CAL_API_KEY>, cal-api-version)"
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "book_appointment",
+        "description": "Book a confirmed slot. Only call after the caller has confirmed name, phone, date and time.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "start_time": { "type": "string", "description": "Slot start in ISO 8601, exactly as returned by check_availability" },
+            "name": { "type": "string", "description": "Caller full name" },
+            "phone": { "type": "string", "description": "Caller phone number, E.164 if possible" },
+            "email": { "type": "string", "description": "Optional email for the confirmation" },
+            "reason": { "type": "string", "description": "Short reason for the visit" }
+          },
+          "required": ["start_time", "name", "phone", "reason"]
+        }
+      },
+      "server": { "url": "https://YOUR-N8N-HOST/webhook/book-appointment" },
+      "_backend": "POST https://api.cal.com/v2/bookings  body: { eventTypeId, start, attendee: { name, email, timeZone, phoneNumber }, bookingFieldsResponses: { notes: reason } }"
+    }
+  ]
+}
